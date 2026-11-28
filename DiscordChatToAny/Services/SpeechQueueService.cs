@@ -5,7 +5,7 @@ namespace DiscordChatToAny.Services;
 
 public sealed class SpeechQueueService : IDisposable
 {
-    private readonly BouyomiClient _bouyomiClient;
+    private readonly ITtsClient _ttsClient;
     private readonly Func<AppSettings> _settingsProvider;
     private readonly Action<string, string> _logger;
 
@@ -15,11 +15,11 @@ public sealed class SpeechQueueService : IDisposable
     private readonly Task _workerTask;
 
     public SpeechQueueService(
-        BouyomiClient bouyomiClient,
+        ITtsClient ttsClient,
         Func<AppSettings> settingsProvider,
         Action<string, string> logger)
     {
-        _bouyomiClient = bouyomiClient;
+        _ttsClient = ttsClient;
         _settingsProvider = settingsProvider;
         _logger = logger;
         _workerTask = Task.Run(ProcessLoopAsync);
@@ -55,13 +55,12 @@ public sealed class SpeechQueueService : IDisposable
             AppSettings settings = _settingsProvider();
             int threshold = settings.QueueSkipThreshold;
 
-            // 閾値が設定されている場合、アプリ内キュー＋棒読みちゃん側残りタスク数を確認
             if (threshold > 0)
             {
-                int bouyomiRemaining = 0;
+                int ttsRemaining = 0;
                 try
                 {
-                    bouyomiRemaining = await _bouyomiClient.GetRemainingTaskCountAsync(
+                    ttsRemaining = await _ttsClient.GetRemainingTaskCountAsync(
                         settings.BouyomiHost, settings.BouyomiPort, _cts.Token);
                 }
                 catch
@@ -69,7 +68,7 @@ public sealed class SpeechQueueService : IDisposable
                     // 取得失敗時はアプリ内キュー数のみで判定
                 }
 
-                int totalPending = _queue.Count + bouyomiRemaining;
+                int totalPending = _queue.Count + ttsRemaining;
                 if (totalPending > threshold && _queue.Count > 1)
                 {
                     await HandleOverflowAsync(settings);
@@ -83,8 +82,8 @@ public sealed class SpeechQueueService : IDisposable
 
             try
             {
-                await _bouyomiClient.SpeakAsync(settings.BouyomiHost, settings.BouyomiPort, nextText, _cts.Token);
-                _logger("READ", nextText);
+                await _ttsClient.SpeakAsync(settings.BouyomiHost, settings.BouyomiPort, nextText, _cts.Token);
+                _logger("BY_SEND", nextText);
             }
             catch (OperationCanceledException)
             {
@@ -92,10 +91,9 @@ public sealed class SpeechQueueService : IDisposable
             }
             catch (Exception ex)
             {
-                _logger("ERROR", $"棒読みちゃん ({settings.BouyomiHost}:{settings.BouyomiPort}) への送信に失敗: {ex.Message}");
+                _logger("BY_ERR", $"送信先 ({settings.BouyomiHost}:{settings.BouyomiPort}) への送信に失敗: {ex.Message}");
             }
 
-            // 棒読みちゃん側のタスク数反映を待つためのごく短い間隔
             try
             {
                 await Task.Delay(80, _cts.Token);
@@ -120,7 +118,7 @@ public sealed class SpeechQueueService : IDisposable
                 }
                 if (dropped > 0)
                 {
-                    _logger("SKIP", $"キュー超過のため古い待機メッセージ {dropped} 件をスキップしました。");
+                    _logger("BY_SKIP", $"キュー超過のため古い待機メッセージ {dropped} 件をスキップしました。");
                     if (settings.AnnounceSkippedCount)
                     {
                         await TrySpeakNoticeAsync(settings, $"{dropped}件スキップ");
@@ -135,10 +133,10 @@ public sealed class SpeechQueueService : IDisposable
                 }
                 try
                 {
-                    await _bouyomiClient.SkipCurrentAsync(settings.BouyomiHost, settings.BouyomiPort, _cts.Token);
+                    await _ttsClient.SkipCurrentAsync(settings.BouyomiHost, settings.BouyomiPort, _cts.Token);
                 }
                 catch { }
-                _logger("SKIP", $"キュー超過のため現在読み上げ中および待機 {dropped} 件をスキップしました。");
+                _logger("BY_SKIP", $"キュー超過のため現在読み上げ中および待機 {dropped} 件をスキップしました。");
                 break;
 
             case QueueOverflowMode.ClearAll:
@@ -148,7 +146,7 @@ public sealed class SpeechQueueService : IDisposable
                 }
                 if (dropped > 0)
                 {
-                    _logger("SKIP", $"キュー超過のため待機メッセージ {dropped} 件を全破棄しました。");
+                    _logger("BY_SKIP", $"キュー超過のため待機メッセージ {dropped} 件を全破棄しました。");
                     if (settings.AnnounceSkippedCount)
                     {
                         await TrySpeakNoticeAsync(settings, $"{dropped}件スキップ");
@@ -162,7 +160,7 @@ public sealed class SpeechQueueService : IDisposable
     {
         try
         {
-            await _bouyomiClient.SpeakAsync(settings.BouyomiHost, settings.BouyomiPort, notice, _cts.Token);
+            await _ttsClient.SpeakAsync(settings.BouyomiHost, settings.BouyomiPort, notice, _cts.Token);
         }
         catch { }
     }

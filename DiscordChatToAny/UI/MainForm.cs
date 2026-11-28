@@ -7,7 +7,7 @@ namespace DiscordChatToAny.UI;
 public sealed class MainForm : Form
 {
     private readonly SettingsService _settingsService;
-    private readonly BouyomiClient _bouyomiClient;
+    private readonly ITtsClient _ttsClient;
     private readonly MessageFormatter _formatter;
     private readonly SpeechQueueService _speechQueue;
     private readonly DiscordBridgeService _discordBridge;
@@ -56,7 +56,8 @@ public sealed class MainForm : Form
     private CheckBox _chkStartMinimized = null!;
     private NumericUpDown _numMaxLogEntries = null!;
     private CheckBox _chkShowSkippedLogs = null!;
-    private TextBox _txtLog = null!;
+    private TextBox _txtDiscordLog = null!;
+    private TextBox _txtBouyomiLog = null!;
     private Button _btnClearLog = null!;
     private Button _btnExportLog = null!;
 
@@ -65,17 +66,17 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Discord → 棒読みちゃん 連携ツール";
-        Size = new Size(780, 580);
-        MinimumSize = new Size(680, 480);
+        Text = "DiscordChatToAny";
+        Size = new Size(780, 600);
+        MinimumSize = new Size(680, 500);
         StartPosition = FormStartPosition.CenterScreen;
 
         _settingsService = new SettingsService();
         _settings = _settingsService.Load();
 
-        _bouyomiClient = new BouyomiClient();
+        _ttsClient = new BouyomiClient();
         _formatter = new MessageFormatter();
-        _speechQueue = new SpeechQueueService(_bouyomiClient, () => _settings, AppendLog);
+        _speechQueue = new SpeechQueueService(_ttsClient, () => _settings, AppendLog);
         _discordBridge = new DiscordBridgeService(
             () => _settings,
             _formatter,
@@ -96,7 +97,7 @@ public sealed class MainForm : Form
 
         _trayIcon = new NotifyIcon
         {
-            Text = "Discord → 棒読みちゃん 連携",
+            Text = "DiscordChatToAny",
             Icon = SystemIcons.Application,
             ContextMenuStrip = _trayMenu,
             Visible = true
@@ -115,7 +116,9 @@ public sealed class MainForm : Form
 
         Shown += async (_, _) =>
         {
-            AppendLog("INFO", "アプリを起動しました。");
+            AppendLog("DC_INFO", "アプリを起動しました。");
+            AppendLog("BY_INFO", $"送信先待機中 ({_settings.BouyomiHost}:{_settings.BouyomiPort})");
+
             if (_settings.StartMinimizedToTray)
             {
                 HideToTray(showBalloon: false);
@@ -378,47 +381,60 @@ public sealed class MainForm : Form
         var topPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 92,
+            Height = 72,
             Padding = new Padding(10, 8, 10, 4)
         };
 
         _chkMinimizeToTrayOnClose = new CheckBox
         {
-            Text = "閉じるボタンでトレイに常駐する",
+            Text = "閉じるボタンでトレイ常駐",
             Left = 6,
             Top = 4,
-            Width = 240
+            Width = 195
         };
         _chkStartMinimized = new CheckBox
         {
-            Text = "起動時にトレイへ格納する",
-            Left = 255,
+            Text = "起動時にトレイ格納",
+            Left = 205,
             Top = 4,
-            Width = 220
+            Width = 175
         };
         _chkShowSkippedLogs = new CheckBox
         {
             Text = "SKIPログを表示",
-            Left = 485,
+            Left = 385,
             Top = 4,
-            Width = 150
+            Width = 145
         };
 
-        var lblMaxLog = new Label { Text = "ログ保持上限:", Left = 6, Top = 36, Width = 95 };
-        _numMaxLogEntries = new NumericUpDown { Left = 105, Top = 33, Width = 80, Minimum = 50, Maximum = 10000, Increment = 50 };
+        var lblMaxLog = new Label { Text = "各ログ保持上限:", Left = 6, Top = 36, Width = 105 };
+        _numMaxLogEntries = new NumericUpDown { Left = 114, Top = 33, Width = 80, Minimum = 50, Maximum = 10000, Increment = 50 };
 
-        _btnExportLog = new Button { Text = "ログ保存", Left = 205, Top = 32, Width = 95, Height = 26 };
+        _btnExportLog = new Button { Text = "ログ保存", Left = 208, Top = 32, Width = 95, Height = 26 };
         _btnExportLog.Click += (_, _) => ExportLogToFile();
 
-        _btnClearLog = new Button { Text = "ログ消去", Left = 308, Top = 32, Width = 95, Height = 26 };
-        _btnClearLog.Click += (_, _) => _txtLog.Clear();
+        _btnClearLog = new Button { Text = "両ログ消去", Left = 310, Top = 32, Width = 105, Height = 26 };
+        _btnClearLog.Click += (_, _) =>
+        {
+            _txtDiscordLog.Clear();
+            _txtBouyomiLog.Clear();
+        };
 
         topPanel.Controls.AddRange([
             _chkMinimizeToTrayOnClose, _chkStartMinimized, _chkShowSkippedLogs,
             lblMaxLog, _numMaxLogEntries, _btnExportLog, _btnClearLog
         ]);
 
-        _txtLog = new TextBox
+        var splitLogs = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterDistance = 190,
+            Padding = new Padding(8, 2, 8, 4)
+        };
+
+        var grpDiscordLog = new GroupBox { Text = "Discord 読み込みログ", Dock = DockStyle.Fill, Padding = new Padding(6) };
+        _txtDiscordLog = new TextBox
         {
             Dock = DockStyle.Fill,
             Multiline = true,
@@ -427,8 +443,24 @@ public sealed class MainForm : Form
             WordWrap = false,
             Font = new Font("Consolas", 9.5f)
         };
+        grpDiscordLog.Controls.Add(_txtDiscordLog);
 
-        page.Controls.Add(_txtLog);
+        var grpBouyomiLog = new GroupBox { Text = "棒読みちゃん 送信ログ", Dock = DockStyle.Fill, Padding = new Padding(6) };
+        _txtBouyomiLog = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Both,
+            WordWrap = false,
+            Font = new Font("Consolas", 9.5f)
+        };
+        grpBouyomiLog.Controls.Add(_txtBouyomiLog);
+
+        splitLogs.Panel1.Controls.Add(grpDiscordLog);
+        splitLogs.Panel2.Controls.Add(grpBouyomiLog);
+
+        page.Controls.Add(splitLogs);
         page.Controls.Add(topPanel);
         return page;
     }
@@ -498,7 +530,7 @@ public sealed class MainForm : Form
         _settingsService.Save(updated);
         _settings = updated;
 
-        AppendLog("INFO", "設定を保存しました。");
+        AppendLog("DC_INFO", "設定を保存しました。");
         if (showMessage)
         {
             MessageBox.Show(this, "設定を保存しました。", "保存完了", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -509,7 +541,6 @@ public sealed class MainForm : Form
     {
         var ids = new HashSet<ulong>(_settings.EnabledChannelIds);
 
-        // ツリーに表示されているチャンネルのチェック状態を反映
         foreach (TreeNode guildNode in _tvChannels.Nodes)
         {
             foreach (TreeNode chNode in guildNode.Nodes)
@@ -579,7 +610,6 @@ public sealed class MainForm : Form
         _isUpdatingTreeChecks = true;
         try
         {
-            // サーバーノードが操作されたら配下チャンネルへ一括反映
             if (e.Node.Parent is null && e.Node.Nodes.Count > 0)
             {
                 foreach (TreeNode child in e.Node.Nodes)
@@ -614,12 +644,12 @@ public sealed class MainForm : Form
         int port = (int)_numBouyomiPort.Value;
         try
         {
-            await _bouyomiClient.SpeakAsync(host, port, "棒読みちゃん連携テストです。");
-            AppendLog("INFO", $"棒読みちゃん ({host}:{port}) にテスト発話を送信しました。");
+            await _ttsClient.SpeakAsync(host, port, "棒読みちゃん連携テストです。");
+            AppendLog("BY_INFO", $"テスト発話を送信しました ({host}:{port})");
         }
         catch (Exception ex)
         {
-            AppendLog("ERROR", $"棒読みちゃんテスト送信失敗: {ex.Message}");
+            AppendLog("BY_ERR", $"テスト送信失敗 ({host}:{port}): {ex.Message}");
             MessageBox.Show(this, $"接続できませんでした:\n{ex.Message}", "送信エラー", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -630,35 +660,39 @@ public sealed class MainForm : Form
         int port = (int)_numBouyomiPort.Value;
         try
         {
-            await _bouyomiClient.SkipCurrentAsync(host, port);
-            AppendLog("INFO", "棒読みちゃんにスキップコマンドを送信しました。");
+            await _ttsClient.SkipCurrentAsync(host, port);
+            AppendLog("BY_INFO", "スキップコマンドを送信しました。");
         }
         catch (Exception ex)
         {
-            AppendLog("ERROR", $"スキップ送信失敗: {ex.Message}");
+            AppendLog("BY_ERR", $"スキップ送信失敗: {ex.Message}");
         }
     }
 
     private void AppendLog(string level, string message)
     {
-        if (level == "SKIP" && !_settings.ShowSkippedLogs)
+        bool isSkip = level.EndsWith("_SKIP", StringComparison.OrdinalIgnoreCase) || level == "SKIP";
+        if (isSkip && !_settings.ShowSkippedLogs)
         {
             return;
         }
 
+        bool isBouyomiLog = level.StartsWith("BY_", StringComparison.OrdinalIgnoreCase);
+        TextBox targetBox = isBouyomiLog ? _txtBouyomiLog : _txtDiscordLog;
         string line = $"[{DateTime.Now:HH:mm:ss}] [{level}] {message}";
+
         SafeUi(() =>
         {
             int maxLines = Math.Max(50, _settings.MaxLogEntries);
-            var lines = _txtLog.Lines.ToList();
+            var lines = targetBox.Lines.ToList();
             lines.Add(line);
             if (lines.Count > maxLines)
             {
                 lines = lines.Skip(lines.Count - maxLines).ToList();
             }
-            _txtLog.Lines = lines.ToArray();
-            _txtLog.SelectionStart = _txtLog.Text.Length;
-            _txtLog.ScrollToCaret();
+            targetBox.Lines = lines.ToArray();
+            targetBox.SelectionStart = targetBox.Text.Length;
+            targetBox.ScrollToCaret();
         });
     }
 
@@ -667,12 +701,19 @@ public sealed class MainForm : Form
         using var dialog = new SaveFileDialog
         {
             Filter = "テキストファイル (*.txt)|*.txt|すべてのファイル (*.*)|*.*",
-            FileName = $"bouyomi_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
+            FileName = $"discord_chat_to_any_log_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
         };
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
-            File.WriteAllText(dialog.FileName, _txtLog.Text, Encoding.UTF8);
-            AppendLog("INFO", $"ログを保存しました: {dialog.FileName}");
+            var sb = new StringBuilder();
+            sb.AppendLine("=== Discord 読み込みログ ===");
+            sb.AppendLine(_txtDiscordLog.Text);
+            sb.AppendLine();
+            sb.AppendLine("=== 棒読みちゃん 送信ログ ===");
+            sb.AppendLine(_txtBouyomiLog.Text);
+
+            File.WriteAllText(dialog.FileName, sb.ToString(), Encoding.UTF8);
+            AppendLog("DC_INFO", $"両ログを保存しました: {dialog.FileName}");
         }
     }
 

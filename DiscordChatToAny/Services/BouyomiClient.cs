@@ -3,7 +3,7 @@ using System.Text;
 
 namespace DiscordChatToAny.Services;
 
-public sealed class BouyomiClient
+public sealed class BouyomiClient : ITtsClient
 {
     private const short CmdTalk = 0x0001;
     private const short CmdSkip = 0x0040;

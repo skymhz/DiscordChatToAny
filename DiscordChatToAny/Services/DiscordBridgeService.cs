@@ -45,7 +45,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(botToken))
         {
-            _logger("WARN", "Botトークンが設定されていません。");
+            _logger("DC_WARN", "Botトークンが設定されていません。");
             ConnectionStateChanged?.Invoke("未接続（トークン未設定）");
             return;
         }
@@ -80,7 +80,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _logger("ERROR", $"Discord接続エラー: {ex.Message}");
+            _logger("DC_ERR", $"Discord接続エラー: {ex.Message}");
             ConnectionStateChanged?.Invoke("接続エラー");
         }
         finally
@@ -96,6 +96,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
         {
             await DisconnectInternalAsync();
             ConnectionStateChanged?.Invoke("切断済み");
+            _logger("DC_INFO", "Discordから切断しました。");
         }
         finally
         {
@@ -122,7 +123,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
     {
         if (msg.Severity is LogSeverity.Error or LogSeverity.Critical)
         {
-            _logger("ERROR", $"[Discord] {msg.Message}");
+            _logger("DC_ERR", $"[Gateway] {msg.Message}");
         }
         return Task.CompletedTask;
     }
@@ -130,7 +131,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
     private Task OnReadyAsync()
     {
         string userTag = _client?.CurrentUser?.ToString() ?? "Unknown";
-        _logger("INFO", $"Discordに接続しました ({userTag})");
+        _logger("DC_INFO", $"Discordに接続しました ({userTag})");
         ConnectionStateChanged?.Invoke($"接続中 ({userTag})");
         PublishGuildTree();
         return Task.CompletedTask;
@@ -138,7 +139,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
 
     private Task OnDisconnectedAsync(Exception ex)
     {
-        _logger("WARN", $"Discordから切断されました: {ex.Message}");
+        _logger("DC_WARN", $"Discordから切断されました: {ex.Message}");
         ConnectionStateChanged?.Invoke("切断（再接続待機中）");
         return Task.CompletedTask;
     }
@@ -171,23 +172,17 @@ public sealed class DiscordBridgeService : IAsyncDisposable
         if (message is not SocketUserMessage userMessage) return Task.CompletedTask;
 
         AppSettings settings = _settingsProvider();
+        string channelName = userMessage.Channel.Name;
 
-        // Bot発言の無視判定
-        if (settings.IgnoreBotMessages && userMessage.Author.IsBot)
-        {
-            if (settings.ShowSkippedLogs)
-            {
-                _logger("SKIP", $"Bot発言を無視: {userMessage.Author.Username}");
-            }
-            return Task.CompletedTask;
-        }
-
-        // 対象チャンネル判定（スレッドの場合は親チャンネルIDも確認）
         ulong effectiveChannelId = userMessage.Channel.Id;
         if (userMessage.Channel is SocketThreadChannel thread)
         {
             if (!settings.IncludeThreadsInEnabledChannels)
             {
+                if (settings.ShowSkippedLogs)
+                {
+                    _logger("DC_SKIP", $"(#{channelName}) スレッド読み上げOFFのため除外");
+                }
                 return Task.CompletedTask;
             }
             effectiveChannelId = thread.ParentChannel?.Id ?? thread.Id;
@@ -202,7 +197,20 @@ public sealed class DiscordBridgeService : IAsyncDisposable
                            ?? userMessage.Author.GlobalName
                            ?? userMessage.Author.Username;
 
-        // メンション等を人間が読める形に解決した本文を取得
+        string rawPreview = string.IsNullOrWhiteSpace(userMessage.Content)
+            ? (userMessage.Attachments.Count > 0 ? $"[添付 {userMessage.Attachments.Count}件]" : "[本文なし]")
+            : userMessage.Content.Replace("\r", " ").Replace("\n", " ");
+        _logger("DC_RECV", $"(#{channelName}) {authorName}: {rawPreview}");
+
+        if (settings.IgnoreBotMessages && userMessage.Author.IsBot)
+        {
+            if (settings.ShowSkippedLogs)
+            {
+                _logger("DC_SKIP", $"(#{channelName}) Bot発言のため除外: {authorName}");
+            }
+            return Task.CompletedTask;
+        }
+
         string cleanContent = userMessage.Resolve(
             userHandling: TagHandling.NameNoPrefix,
             channelHandling: TagHandling.NameNoPrefix,
@@ -221,6 +229,10 @@ public sealed class DiscordBridgeService : IAsyncDisposable
         if (!string.IsNullOrWhiteSpace(spoken))
         {
             _speechQueue.Enqueue(spoken);
+        }
+        else if (settings.ShowSkippedLogs)
+        {
+            _logger("DC_SKIP", $"(#{channelName}) 整形後の読み上げ対象テキストが空のため除外");
         }
 
         return Task.CompletedTask;
