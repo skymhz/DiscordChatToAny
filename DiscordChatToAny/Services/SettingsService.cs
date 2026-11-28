@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using DiscordBouyomiTray.Models;
+using DiscordChatToAny.Models;
 
-namespace DiscordBouyomiTray.Services;
+namespace DiscordChatToAny.Services;
 
 public sealed class SettingsService
 {

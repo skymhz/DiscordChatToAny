@@ -1,7 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 
-namespace DiscordBouyomiTray.Services;
+namespace DiscordChatToAny.Services;
 
 public sealed class BouyomiClient
 {

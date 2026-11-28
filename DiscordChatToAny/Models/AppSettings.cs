@@ -1,4 +1,4 @@
-namespace DiscordBouyomiTray.Models;
+namespace DiscordChatToAny.Models;
 
 public enum AuthorReadMode
 {

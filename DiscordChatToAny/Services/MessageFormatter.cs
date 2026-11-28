@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using DiscordBouyomiTray.Models;
+using DiscordChatToAny.Models;
 
-namespace DiscordBouyomiTray.Services;
+namespace DiscordChatToAny.Services;
 
 public sealed partial class MessageFormatter
 {

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using DiscordBouyomiTray.Models;
+using DiscordChatToAny.Models;
 
-namespace DiscordBouyomiTray.Services;
+namespace DiscordChatToAny.Services;
 
 public sealed class SpeechQueueService : IDisposable
 {

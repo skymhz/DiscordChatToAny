@@ -1,10 +1,10 @@
-using DiscordBouyomiTray.UI;
+using DiscordChatToAny.UI;
 
-namespace DiscordBouyomiTray;
+namespace DiscordChatToAny;
 
 internal static class Program
 {
-    private const string MutexName = "Global\\DiscordBouyomiTray_SingleInstance_Mutex";
+    private const string MutexName = "Global\\DiscordChatToAny_SingleInstance_Mutex";
 
     [STAThread]
     private static void Main()

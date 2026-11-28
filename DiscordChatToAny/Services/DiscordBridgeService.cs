@@ -1,8 +1,8 @@
 using Discord;
 using Discord.WebSocket;
-using DiscordBouyomiTray.Models;
+using DiscordChatToAny.Models;
 
-namespace DiscordBouyomiTray.Services;
+namespace DiscordChatToAny.Services;
 
 public sealed record GuildChannelTreeItem(
     ulong GuildId,

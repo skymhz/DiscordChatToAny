@@ -1,8 +1,8 @@
 using System.Text;
-using DiscordBouyomiTray.Models;
-using DiscordBouyomiTray.Services;
+using DiscordChatToAny.Models;
+using DiscordChatToAny.Services;
 
-namespace DiscordBouyomiTray.UI;
+namespace DiscordChatToAny.UI;
 
 public sealed class MainForm : Form
 {
