@@ -67,6 +67,7 @@ public sealed class DiscordBridgeService : IAsyncDisposable
             _client = new DiscordSocketClient(config);
             _client.Log += OnDiscordLogAsync;
             _client.Ready += OnReadyAsync;
+            _client.Connected += OnConnectedAsync;
             _client.Disconnected += OnDisconnectedAsync;
             _client.GuildAvailable += _ => { PublishGuildTree(); return Task.CompletedTask; };
             _client.ChannelCreated += _ => { PublishGuildTree(); return Task.CompletedTask; };
@@ -128,6 +129,16 @@ public sealed class DiscordBridgeService : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    private Task OnConnectedAsync()
+    {
+        if (_client?.CurrentUser is not null)
+        {
+            string userTag = _client.CurrentUser.ToString();
+            ConnectionStateChanged?.Invoke($"接続中 ({userTag})");
+        }
+        return Task.CompletedTask;
+    }
+
     private Task OnReadyAsync()
     {
         string userTag = _client?.CurrentUser?.ToString() ?? "Unknown";
@@ -170,6 +181,11 @@ public sealed class DiscordBridgeService : IAsyncDisposable
     private Task OnMessageReceivedAsync(SocketMessage message)
     {
         if (message is not SocketUserMessage userMessage) return Task.CompletedTask;
+
+        if (_client?.ConnectionState == ConnectionState.Connected && _client.CurrentUser is not null)
+        {
+            ConnectionStateChanged?.Invoke($"接続中 ({_client.CurrentUser})");
+        }
 
         AppSettings settings = _settingsProvider();
         string channelName = userMessage.Channel.Name;
