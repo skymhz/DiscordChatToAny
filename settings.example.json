@@ -1,0 +1,23 @@
+{
+  "EncryptedBotToken": "",
+  "AutoConnectOnStartup": true,
+  "EnabledChannelIds": [],
+  "IncludeThreadsInEnabledChannels": true,
+  "IgnoreBotMessages": true,
+  "AuthorMode": "OmitConsecutive",
+  "MaxCharacters": 100,
+  "TruncationSuffix": "、以下省略",
+  "UrlReplacement": "URLを投稿",
+  "EmojiMode": "ReadName",
+  "EmojiCustomReplacement": "絵文字",
+  "AttachmentReplacement": "添付ファイルを投稿",
+  "BouyomiHost": "127.0.0.1",
+  "BouyomiPort": 50001,
+  "QueueSkipThreshold": 5,
+  "OverflowMode": "DropOldestKeepLatest",
+  "AnnounceSkippedCount": true,
+  "MinimizeToTrayOnClose": true,
+  "StartMinimizedToTray": false,
+  "MaxLogEntries": 500,
+  "ShowSkippedLogs": false
+}
